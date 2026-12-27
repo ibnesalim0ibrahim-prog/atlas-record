@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">أطلس ريكورد</string>
+    <string name="title_activity_main">أطلس ريكورد</string>
+    <string name="package_name">com.atlasrecord.app</string>
+    <string name="custom_url_scheme">com.atlasrecord.app</string>
+</resources>

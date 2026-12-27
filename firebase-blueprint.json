@@ -1,0 +1,239 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile metadata stored per UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "isAnonymous": {
+          "type": "boolean"
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "isAnonymous", "createdAt", "updatedAt"]
+    },
+    "ProEntitlement": {
+      "title": "ProEntitlement",
+      "description": "Per-user PRO entitlement backed up in Firestore so purchases restore on new devices.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isAdFree": {
+          "type": "boolean"
+        },
+        "billingSource": {
+          "type": "string",
+          "enum": ["none", "google_play", "twa_digital_goods"]
+        },
+        "proProductId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "purchaseToken": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "unlocked4KFree": {
+          "type": "boolean"
+        },
+        "proVerifiedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "isAdFree", "billingSource", "unlocked4KFree", "createdAt", "updatedAt"]
+    },
+    "CloudProject": {
+      "title": "CloudProject",
+      "description": "Lightweight project metadata for Atlas Record My Works cloud backup. Binary media & full timeline JSON live in Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["quran", "general"]
+        },
+        "backgroundId": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "aspectRatio": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "clipCount": {
+          "type": "number"
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "projectUpdatedAt": {
+          "type": "number"
+        },
+        "thumbnailDataUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "snapshotStoragePath": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "mediaSynced": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "projectId",
+        "ownerId",
+        "title",
+        "mode",
+        "backgroundId",
+        "aspectRatio",
+        "durationSec",
+        "clipCount",
+        "sizeBytes",
+        "projectUpdatedAt",
+        "mediaSynced",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudMediaRef": {
+      "title": "CloudMediaRef",
+      "description": "Metadata pointer for a binary media blob uploaded to Firebase Storage for a project.",
+      "type": "object",
+      "properties": {
+        "mediaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storagePath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "mimeType": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "mediaId",
+        "projectId",
+        "ownerId",
+        "storagePath",
+        "mimeType",
+        "sizeBytes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": {"$ref": "#/entities/UserProfile"},
+      "description": "Private authenticated user profile document (docId = 'info')."
+    },
+    "/users/{userId}/entitlements/{docId}": {
+      "schema": {"$ref": "#/entities/ProEntitlement"},
+      "description": "Per-user PRO entitlement backup (docId = 'pro')."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {"$ref": "#/entities/CloudProject"},
+      "description": "Cloud backup metadata for user projects in My Works."
+    },
+    "/users/{userId}/projects/{projectId}/media/{mediaId}": {
+      "schema": {"$ref": "#/entities/CloudMediaRef"},
+      "description": "References to uploaded binary media files stored in Firebase Storage."
+    }
+  }
+}

@@ -1,0 +1,221 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Reusable Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'isAnonymous', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'isAnonymous', 'lastSyncedAt', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.isAnonymous is bool
+        && isOptionalString(data, 'displayName', 120)
+        && isOptionalString(data, 'email', 200)
+        && (!('lastSyncedAt' in data) || data.lastSyncedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProEntitlement(data, userId) {
+      return data.keys().hasAll(['uid', 'isAdFree', 'billingSource', 'unlocked4KFree', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'isAdFree', 'billingSource', 'proProductId', 'purchaseToken',
+          'unlocked4KFree', 'proVerifiedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.isAdFree is bool
+        && data.billingSource is string
+        && data.billingSource in ['none', 'google_play', 'twa_digital_goods']
+        && data.unlocked4KFree is bool
+        && isOptionalString(data, 'proProductId', 120)
+        && isOptionalString(data, 'purchaseToken', 2048)
+        && (!('proVerifiedAt' in data) || data.proVerifiedAt is number)
+        && (
+          data.isAdFree == false
+          || (
+            data.billingSource in ['google_play', 'twa_digital_goods']
+            && 'purchaseToken' in data
+            && data.purchaseToken is string
+            && data.purchaseToken.size() >= 8
+          )
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudProject(data, userId, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'ownerId', 'title', 'mode', 'backgroundId', 'aspectRatio',
+          'durationSec', 'clipCount', 'sizeBytes', 'projectUpdatedAt',
+          'mediaSynced', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'ownerId', 'title', 'mode', 'backgroundId', 'aspectRatio',
+          'durationSec', 'clipCount', 'sizeBytes', 'projectUpdatedAt',
+          'thumbnailDataUrl', 'snapshotStoragePath', 'mediaSynced', 'createdAt', 'updatedAt'
+        ])
+        && data.projectId is string && data.projectId == projectId && isValidId(data.projectId)
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.mode is string && data.mode in ['quran', 'general']
+        && data.backgroundId is string && data.backgroundId.size() <= 100
+        && data.aspectRatio is string && data.aspectRatio.size() <= 20
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.clipCount is number && data.clipCount >= 0 && data.clipCount <= 5000
+        && data.sizeBytes is number && data.sizeBytes >= 0
+        && data.projectUpdatedAt is number && data.projectUpdatedAt >= 0
+        && isOptionalString(data, 'thumbnailDataUrl', 120000)
+        && isOptionalString(data, 'snapshotStoragePath', 400)
+        && data.mediaSynced is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudMediaRef(data, userId, projectId, mediaId) {
+      return data.keys().hasAll([
+          'mediaId', 'projectId', 'ownerId', 'storagePath', 'mimeType', 'sizeBytes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'mediaId', 'projectId', 'ownerId', 'storagePath', 'mimeType', 'sizeBytes', 'createdAt', 'updatedAt'
+        ])
+        && data.mediaId is string && data.mediaId == mediaId && isValidId(data.mediaId)
+        && data.projectId is string && data.projectId == projectId && isValidId(data.projectId)
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 400
+        && data.mimeType is string && data.mimeType.size() <= 120
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 200000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function parentProjectBelongsTo(userId, projectId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/projects/$(projectId))
+        && get(/databases/$(database)/documents/users/$(userId)/projects/$(projectId)).data.ownerId == userId;
+    }
+
+    // ---- Private User Profile (PII strictly owner-only) ----
+    match /users/{userId}/profile/{docId} {
+      allow get: if isOwner(userId) && isValidId(userId) && docId == 'info';
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && docId == 'info'
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && docId == 'info'
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'isAnonymous', 'lastSyncedAt', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId) && docId == 'info';
+    }
+
+    // ---- Per-User PRO Entitlement Backup ----
+    match /users/{userId}/entitlements/{docId} {
+      allow get: if isOwner(userId) && isValidId(userId) && docId == 'pro';
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && docId == 'pro'
+        && isValidProEntitlement(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && docId == 'pro'
+        && isValidProEntitlement(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'isAdFree', 'billingSource', 'proProductId', 'purchaseToken', 'unlocked4KFree', 'proVerifiedAt', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId) && docId == 'pro';
+    }
+
+    // ---- Cloud Projects Metadata ----
+    match /users/{userId}/projects/{projectId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(projectId);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(projectId)
+        && isValidCloudProject(incoming(), userId, projectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(projectId)
+        && isValidCloudProject(incoming(), userId, projectId)
+        && incoming().projectId == existing().projectId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'mode', 'backgroundId', 'aspectRatio', 'durationSec', 'clipCount',
+          'sizeBytes', 'projectUpdatedAt', 'thumbnailDataUrl', 'snapshotStoragePath', 'mediaSynced', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(projectId);
+
+      // ---- Master-Gated Media References ----
+      match /media/{mediaId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(projectId) && isValidId(mediaId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isValidId(mediaId)
+          && isValidCloudMediaRef(incoming(), userId, projectId, mediaId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentProjectBelongsTo(userId, projectId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isValidId(mediaId)
+          && isValidCloudMediaRef(incoming(), userId, projectId, mediaId)
+          && incoming().mediaId == existing().mediaId
+          && incoming().projectId == existing().projectId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['storagePath', 'mimeType', 'sizeBytes', 'updatedAt'])
+          && parentProjectBelongsTo(userId, projectId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(projectId) && isValidId(mediaId);
+      }
+    }
+  }
+}
