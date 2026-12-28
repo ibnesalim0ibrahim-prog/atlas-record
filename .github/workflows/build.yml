@@ -15,6 +15,9 @@ jobs:
       - run: npm install --legacy-peer-deps
       - run: npm run build
       - run: npx cap sync android
+      - run: mkdir -p resources
+      - run: ffmpeg -y -i "IMAGE ATLAS RECORD.jpeg" resources/icon.png
+      - run: npx -y @capacitor/assets generate --android
       - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
