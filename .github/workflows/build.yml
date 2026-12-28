@@ -16,6 +16,7 @@ jobs:
       - run: npm run build
       - run: npx cap sync android
       - run: mkdir -p resources
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: ffmpeg -y -i "IMAGE ATLAS RECORD.jpeg" resources/icon.png
       - run: npx -y @capacitor/assets generate --android
       - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug
